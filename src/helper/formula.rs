@@ -900,7 +900,7 @@ pub(crate) fn render(formula_token_list: &[FormulaToken]) -> String {
             && token.get_token_sub_type() == &FormulaTokenSubTypes::Text
         {
             result = format!("{result}{QUOTE_DOUBLE}");
-            result = format!("{}{}", result, token.get_value());
+            result = format!("{}{}", result, token.get_value().replace('"', "\"\""));
             result = format!("{result}{QUOTE_DOUBLE}");
         } else if token.get_token_type() == &FormulaTokenTypes::OperatorInfix
             && token.get_token_sub_type() == &FormulaTokenSubTypes::Intersection
@@ -1254,6 +1254,16 @@ mod shared_formula_quoted_sheet_tests {
     fn quoted_sheet_ref_round_trips() {
         let f = r#"IF(A2=1,'(1)'!$E$38&"-x","")"#;
         assert_eq!(render(&parse_to_tokens(format!("={f}"))), f);
+    }
+
+    #[test]
+    fn doubled_quotes_round_trip() {
+        for f in [
+            r#"IF(A5>1,"say ""hi""","no")"#,
+            r#"SUBSTITUTE(A5,"""","'")"#,
+        ] {
+            assert_eq!(render(&parse_to_tokens(format!("={f}"))), f);
+        }
     }
 
     #[test]
