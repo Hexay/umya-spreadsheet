@@ -201,7 +201,7 @@ impl ConditionalFormatting {
 
     fn adjust_formulas(&mut self, adjust: impl Fn(&str) -> String) {
         for rule in &mut self.conditional_collection {
-            if let Some(formula) = rule.formula_mut() {
+            for formula in rule.formulas_mut() {
                 let text = adjust(&formula.address_str());
                 formula.set_address_str(text);
             }
@@ -256,5 +256,57 @@ impl AdjustmentCoordinate for ConditionalFormatting {
             root_row_num,
             offset_row_num,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(xml: &str) -> ConditionalFormatting {
+        let mut reader = Reader::from_str(xml);
+        let Ok(Event::Start(e)) = reader.read_event() else {
+            panic!("conditionalFormatting element not found");
+        };
+        let mut obj = ConditionalFormatting::default();
+        obj.set_attributes(&mut reader, &e, &DifferentialFormats::default())
+            .unwrap();
+        obj
+    }
+
+    fn write(obj: &ConditionalFormatting) -> String {
+        let mut writer = Writer::new(Cursor::new(Vec::new()));
+        obj.write_to(&mut writer, &mut DifferentialFormats::default());
+        String::from_utf8(writer.into_inner().into_inner()).unwrap()
+    }
+
+    #[test]
+    fn rules_survive_round_trip() {
+        for rule in [
+            r#"<cfRule type="cellIs" operator="between" priority="1"><formula>10</formula><formula>30</formula></cfRule>"#,
+            r#"<cfRule type="containsText" operator="containsText" text="R&amp;D" priority="1"><formula>NOT(ISERROR(SEARCH(&quot;R&amp;D&quot;,A1)))</formula></cfRule>"#,
+            r#"<cfRule type="iconSet" priority="1"><iconSet iconSet="3Flags" showValue="0" percent="0" reverse="1"><cfvo type="num" val="0"/><cfvo type="num" val="5" gte="0"/><cfvo type="num" val="9"/></iconSet></cfRule>"#,
+        ] {
+            let xml =
+                format!(r#"<conditionalFormatting sqref="A1:A9">{rule}</conditionalFormatting>"#);
+            assert_eq!(write(&read(&xml)), xml);
+        }
+    }
+
+    #[test]
+    fn both_formulas_move_with_rows_and_columns() {
+        let mut obj = read(
+            r#"<conditionalFormatting sqref="A1:A9"><cfRule type="cellIs" operator="between" priority="1"><formula>$C$2</formula><formula>$C$5</formula></cfRule></conditionalFormatting>"#,
+        );
+
+        obj.adjustment_insert_formulas("Sheet1", 1, 1, 1, 2);
+        let rule = &obj.conditional_collection()[0];
+        assert_eq!(rule.formula().unwrap().address_str(), "$D$4");
+        assert_eq!(rule.formula2().unwrap().address_str(), "$D$7");
+
+        obj.adjustment_remove_formulas("Sheet1", 1, 1, 1, 2);
+        let rule = &obj.conditional_collection()[0];
+        assert_eq!(rule.formula().unwrap().address_str(), "$C$2");
+        assert_eq!(rule.formula2().unwrap().address_str(), "$C$5");
     }
 }

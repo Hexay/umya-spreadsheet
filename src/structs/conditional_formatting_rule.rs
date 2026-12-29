@@ -56,6 +56,7 @@ pub struct ConditionalFormattingRule {
     data_bar:      Option<DataBar>,
     icon_set:      Option<IconSet>,
     formula:       Option<Box<Formula>>,
+    formula2:      Option<Box<Formula>>,
 }
 
 impl ConditionalFormattingRule {
@@ -394,11 +395,6 @@ impl ConditionalFormattingRule {
     }
 
     #[inline]
-    pub(crate) fn formula_mut(&mut self) -> Option<&mut Formula> {
-        self.formula.as_deref_mut()
-    }
-
-    #[inline]
     pub fn set_formula(&mut self, value: Formula) -> &mut Self {
         self.formula = Some(Box::new(value));
         self
@@ -410,6 +406,33 @@ impl ConditionalFormattingRule {
         self
     }
 
+    /// The upper bound of a `between` or `notBetween` rule.
+    #[inline]
+    #[must_use]
+    pub fn formula2(&self) -> Option<&Formula> {
+        self.formula2.as_deref()
+    }
+
+    #[inline]
+    pub fn set_formula2(&mut self, value: Formula) -> &mut Self {
+        self.formula2 = Some(Box::new(value));
+        self
+    }
+
+    #[inline]
+    pub fn remove_formula2(&mut self) -> &mut Self {
+        self.formula2 = None;
+        self
+    }
+
+    #[inline]
+    pub(crate) fn formulas_mut(&mut self) -> impl Iterator<Item = &mut Formula> {
+        self.formula
+            .as_deref_mut()
+            .into_iter()
+            .chain(self.formula2.as_deref_mut())
+    }
+
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
@@ -419,6 +442,7 @@ impl ConditionalFormattingRule {
     ) -> crate::Result<()> {
         set_string_from_xml!(self, e, r#type, "type");
         set_string_from_xml!(self, e, operator, "operator");
+        set_string_from_xml!(self, e, text, "text");
 
         if let Some(v) = get_attribute(e, b"dxfId") {
             // A dxfId past the stylesheet's differential formats is ignored.
@@ -467,7 +491,11 @@ impl ConditionalFormattingRule {
                     b"formula" => {
                         let mut obj = Formula::default();
                         obj.set_attributes(reader, e)?;
-                        self.formula = Some(Box::new(obj));
+                        if self.formula.is_none() {
+                            self.formula = Some(Box::new(obj));
+                        } else {
+                            self.formula2 = Some(Box::new(obj));
+                        }
                     }
                     _ => (),
                 }
@@ -502,6 +530,11 @@ impl ConditionalFormattingRule {
         let operator = self.operator.value_string();
         if self.operator.has_value() {
             attributes.push(("operator", operator).into());
+        }
+
+        let text = self.text.value_str();
+        if self.text.has_value() {
+            attributes.push(("text", text).into());
         }
 
         let dxf_id_str: String;
@@ -575,7 +608,7 @@ impl ConditionalFormattingRule {
             }
 
             // formula
-            if let Some(v) = &self.formula {
+            for v in self.formula.iter().chain(&self.formula2) {
                 v.write_to(writer);
             }
 

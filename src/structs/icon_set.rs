@@ -10,11 +10,17 @@ use quick_xml::{
 };
 
 use super::{
+    BooleanValue,
     Color,
     ConditionalFormatValueObject,
+    StringValue,
 };
 use crate::{
-    reader::driver::xml_read_loop,
+    reader::driver::{
+        get_attribute,
+        set_string_from_xml,
+        xml_read_loop,
+    },
     writer::driver::{
         write_end_tag,
         write_start_tag,
@@ -23,6 +29,10 @@ use crate::{
 
 #[derive(Clone, Default, Debug)]
 pub struct IconSet {
+    icon_set:         StringValue,
+    show_value:       BooleanValue,
+    percent:          BooleanValue,
+    reverse:          BooleanValue,
     cfvo_collection:  Vec<ConditionalFormatValueObject>,
     color_collection: Vec<Color>,
 }
@@ -84,8 +94,13 @@ impl IconSet {
     pub(crate) fn set_attributes<R: std::io::BufRead>(
         &mut self,
         reader: &mut Reader<R>,
-        _e: &BytesStart,
+        e: &BytesStart,
     ) {
+        set_string_from_xml!(self, e, icon_set, "iconSet");
+        set_string_from_xml!(self, e, show_value, "showValue");
+        set_string_from_xml!(self, e, percent, "percent");
+        set_string_from_xml!(self, e, reverse, "reverse");
+
         xml_read_loop!(
             reader,
                 Event::Empty(ref e) => {
@@ -114,7 +129,20 @@ impl IconSet {
 
     pub(crate) fn write_to(&self, writer: &mut Writer<Cursor<Vec<u8>>>) {
         // iconSet
-        write_start_tag(writer, "iconSet", vec![], false);
+        let mut attributes: crate::structs::AttrCollection = Vec::new();
+        if self.icon_set.has_value() {
+            attributes.push(("iconSet", self.icon_set.value_str()).into());
+        }
+        if self.show_value.has_value() {
+            attributes.push(("showValue", self.show_value.value_string()).into());
+        }
+        if self.percent.has_value() {
+            attributes.push(("percent", self.percent.value_string()).into());
+        }
+        if self.reverse.has_value() {
+            attributes.push(("reverse", self.reverse.value_string()).into());
+        }
+        write_start_tag(writer, "iconSet", attributes, false);
 
         // cfvo
         for v in &self.cfvo_collection {

@@ -10,6 +10,7 @@ use quick_xml::{
 };
 
 use super::{
+    BooleanValue,
     ConditionalFormatValueObjectValues,
     EnumValue,
     StringValue,
@@ -27,6 +28,7 @@ use crate::{
 pub struct ConditionalFormatValueObject {
     r#type: EnumValue<ConditionalFormatValueObjectValues>,
     val:    StringValue,
+    gte:    BooleanValue,
 }
 
 impl ConditionalFormatValueObject {
@@ -69,6 +71,7 @@ impl ConditionalFormatValueObject {
     ) {
         set_string_from_xml!(self, e, r#type, "type");
         set_string_from_xml!(self, e, val, "val");
+        set_string_from_xml!(self, e, gte, "gte");
 
         if empty_flg {
             return;
@@ -95,6 +98,10 @@ impl ConditionalFormatValueObject {
         let val = self.val.value_str();
         if self.val.has_value() {
             attributes.push(("val", val).into());
+        }
+        let gte = self.gte.value_string();
+        if self.gte.has_value() {
+            attributes.push(("gte", gte).into());
         }
 
         write_start_tag(writer, "cfvo", attributes, true);
